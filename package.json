@@ -1,0 +1,63 @@
+{
+  "name": "loku-ai-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Loku AI アシスタント — LINEを賢く管理するデスクトップアプリ",
+  "author": "koya株式会社",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "mascot": "electron electron/main.js",
+    "dist": "electron-builder build --win --x64"
+  },
+  "main": "electron/main.js",
+  "build": {
+    "appId": "com.loku.aiassistant",
+    "productName": "Loku AI アシスタント",
+    "copyright": "Copyright © 2026 koya株式会社",
+    "files": [
+      "electron/**/*"
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis",     "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "electron/assets/icon.png",
+      "artifactName": "LokuAI-${version}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "LokuAI-${version}-Portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Loku AI アシスタント"
+    }
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.109.0",
+    "lucide-react": "^1.22.0",
+    "next": "16.2.9",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "recharts": "^3.9.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "electron": "^42.5.1",
+    "electron-builder": "^26.15.3",
+    "eslint": "^9",
+    "eslint-config-next": "16.2.9",
+    "jimp": "^1.6.1",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

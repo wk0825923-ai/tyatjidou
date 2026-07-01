@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; user-select:none; }
+body {
+  background: transparent;
+  width: 200px; height: 280px;
+  overflow: visible;
+  position: relative;
+}
+
+#loku {
+  position: absolute;
+  left: 50%; bottom: 0;
+  transform: translateX(-50%);
+  width: 150px; height: 240px;
+  cursor: grab;
+}
+#loku:active { cursor: grabbing; }
+
+/* ラッパー：JS の bob + 状態遷移 transform を担当 */
+#wrap {
+  position: absolute;
+  bottom: 20px; left: 0; right: 0;
+  height: 200px;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+/* 2枚を重ねてクロスフェード */
+.frame {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  pointer-events: none;
+}
+#frameA { z-index: 2; opacity: 1; }
+#frameB { z-index: 1; opacity: 0; }
+
+/* 地面の影 */
+#shadow {
+  position: absolute;
+  bottom: 5px; left: 50%;
+  transform: translateX(-50%);
+  width: 82px; height: 16px;
+  background: radial-gradient(ellipse, rgba(0,50,0,0.22) 0%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: width, opacity;
+}
+
+/* ─── CSS アニメーション（アイドル・わくわくのみ） ─── */
+@keyframes float {
+  0%,100% { transform: translateY(0)     scaleX(1)    scaleY(1); }
+  45%     { transform: translateY(-12px) scaleX(0.95) scaleY(1.05); }
+}
+@keyframes shadow-float {
+  0%,100% { width:82px; opacity:0.6; }
+  45%     { width:52px; opacity:0.25; }
+}
+@keyframes bounce {
+  0%   { transform: translateY(0)     scaleX(1)    scaleY(1);    }
+  5%   { transform: translateY(0)     scaleX(1.18) scaleY(0.82); }
+  28%  { transform: translateY(-34px) scaleX(0.84) scaleY(1.16); }
+  48%  { transform: translateY(0)     scaleX(1.2)  scaleY(0.8);  }
+  62%  { transform: translateY(0)     scaleX(1)    scaleY(1);    }
+  75%  { transform: translateY(-18px) scaleX(0.9)  scaleY(1.1);  }
+  90%  { transform: translateY(0)     scaleX(1.12) scaleY(0.88); }
+  100% { transform: translateY(0)     scaleX(1)    scaleY(1);    }
+}
+@keyframes shadow-bounce {
+  0%,62%,100% { width:82px; opacity:0.6; }
+  5%,48%,90%  { width:100px;opacity:0.9; }
+  28%,75%     { width:36px; opacity:0.15;}
+}
+
+#loku.state-idle    #wrap   { animation: float         3.2s ease-in-out infinite; }
+#loku.state-idle    #shadow { animation: shadow-float  3.2s ease-in-out infinite; }
+#loku.state-excited #wrap   { animation: bounce        0.52s ease-in-out infinite; }
+#loku.state-excited #shadow { animation: shadow-bounce 0.52s ease-in-out infinite; }
+
+/* バッジ */
+#badge {
+  position: absolute; top: 0; right: 0;
+  min-width: 22px; height: 22px;
+  background: #FF3B30; border-radius: 11px;
+  border: 2.5px solid white; display: none;
+  align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800; color: white;
+  font-family: -apple-system, sans-serif; padding: 0 4px;
+  box-shadow: 0 2px 6px rgba(255,59,48,0.5);
+  pointer-events: none; z-index: 20;
+}
+#badge.visible { display: flex; }
+
+/* 吹き出し */
+#bubble {
+  position: absolute;
+  bottom: 245px; left: 50%;
+  transform: translateX(-50%);
+  background: white;
+  border: 2.5px solid #06C755;
+  border-radius: 16px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-family: -apple-system, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  color: #222;
+  white-space: nowrap;
+  opacity: 0; transition: opacity 0.35s;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+  z-index: 50;
+}
+#bubble.show { opacity: 1; }
+#bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -10px; left: 50%;
+  transform: translateX(-50%);
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-top: 10px solid #06C755;
+}
+</style>
+</head>
+<body>
+
+<div id="loku" class="state-walking">
+  <div id="wrap">
+    <img id="frameA" class="frame" src="poses/walk_right_0.png" draggable="false"/>
+    <img id="frameB" class="frame" src="poses/walk_right_1.png" draggable="false"/>
+  </div>
+  <div id="shadow"></div>
+  <div id="badge"></div>
+</div>
+<div id="bubble"></div>
+
+<script>
+const { width: SCREEN_W, height: SCREEN_H, winW: WIN_W, winH: WIN_H } = window.loku.screenSize()
+
+const lokuEl = document.getElementById('loku')
+const wrap   = document.getElementById('wrap')
+const frameA = document.getElementById('frameA')
+const frameB = document.getElementById('frameB')
+const shadow = document.getElementById('shadow')
+const badge  = document.getElementById('badge')
+const bubble = document.getElementById('bubble')
+
+const FRAME_DUR  = 0.27  // 秒/フレーム（約3.7fps）
+const XFADE_WALK = 0.22  // 歩行フレーム間クロスフェード
+const STEP_H     = 7
+
+let winX = SCREEN_W - WIN_W - 20
+let winY = SCREEN_H - WIN_H
+let dir        = 1
+let speed      = 40
+let state      = 'walking'
+let lastTs     = null
+let frameIndex = 0
+let frameTime  = 0
+let showingA = true  // true=frameAが前面表示中
+
+let bubbleTimer    = null
+let stateTimer     = null
+let isHovering     = false
+let transitioning  = false  // 遷移アニメ中フラグ
+
+let isDragging    = false
+let dragStartSX   = 0, dragStartSY   = 0
+let dragStartWinX = 0, dragStartWinY = 0
+let dragMoved     = false
+
+let pinned = false
+
+const POSES = {
+  idle:    'poses/smile.png',
+  working: 'poses/work.png',
+  excited: 'poses/excited.png',
+}
+const IDLE_MSGS = [
+  'お疲れ様〜！', 'がんばってるね！', '一緒に頑張ろう！',
+  'なにか手伝えることある？', '今日もいい日だよ！',
+  'Lokuがついてるよ！', 'ひと休みしてね〜',
+]
+
+/* ────────────────────────────────
+   クロスフェード
+   frameA は常に z-index:2（前面固定）、frameB は z-index:1（背面固定）
+   z-index を変えず opacity だけ入れ替えることで点滅を防ぐ
+──────────────────────────────── */
+function crossfadeTo(src, sec) {
+  const ms = Math.round(sec * 1000)
+  if (showingA) {
+    // A が前面。新画像を背面 B にセットして A をフェードアウト
+    frameB.src = src
+    frameA.style.transition = `opacity ${ms}ms ease-in-out`
+    frameB.style.transition = `opacity ${ms}ms ease-in-out`
+    frameA.style.opacity = '0'
+    frameB.style.opacity = '1'
+    showingA = false
+  } else {
+    // B が見えている（A は透明）。新画像を A にセットしてフェードイン
+    frameA.src = src
+    frameA.style.transition = `opacity ${ms}ms ease-in-out`
+    frameB.style.transition = `opacity ${ms}ms ease-in-out`
+    frameA.style.opacity = '1'
+    frameB.style.opacity = '0'
+    showingA = true
+  }
+}
+
+function walkImg() {
+  return `poses/walk_${dir === 1 ? 'right' : 'left'}_${frameIndex}.png`
+}
+
+/* ────────────────────────────────
+   状態クラス切り替え
+──────────────────────────────── */
+function setStateClass(s) {
+  lokuEl.classList.remove('state-walking','state-idle','state-working','state-excited')
+  lokuEl.classList.add('state-' + s)
+  state = s
+}
+
+/* ────────────────────────────────
+   行動遷移
+──────────────────────────────── */
+function clearSchedule() { clearTimeout(stateTimer) }
+
+function showBubble(text, ms = 3800) {
+  clearTimeout(bubbleTimer)
+  bubble.textContent = text
+  bubble.classList.add('show')
+  bubbleTimer = setTimeout(() => bubble.classList.remove('show'), ms)
+}
+
+/* 歩き開始：縮み状態からゆっくり立ち上がる */
+function startWalking(spd) {
+  clearSchedule()
+  transitioning = true
+
+  // CSS アニメーション停止 & 現在位置を固定
+  wrap.style.animationName   = 'none'
+  shadow.style.animationName = 'none'
+  wrap.style.transition      = ''
+  wrap.style.transform       = 'scaleY(0.88) translateY(8px)'
+
+  frameIndex = 0; frameTime = 0
+  speed = spd || (38 + Math.random() * 18)
+
+  requestAnimationFrame(() => {
+    setStateClass('walking')
+
+    // 画像を歩行フレームにフェード
+    crossfadeTo(walkImg(), 0.6)
+
+    // ゆっくり立ち上がる
+    wrap.style.transition = 'transform 0.6s cubic-bezier(.22,1,.36,1)'
+    wrap.style.transform  = ''
+
+    setTimeout(() => {
+      wrap.style.transition = ''
+      transitioning = false
+    }, 650)
+  })
+}
+
+/* アイドル：ゆっくり縮みながら座る */
+function goIdle() {
+  clearSchedule()
+  transitioning = true
+
+  wrap.style.animationName   = 'none'
+  shadow.style.animationName = 'none'
+  wrap.style.transition      = 'transform 0.6s ease-in'
+  wrap.style.transform       = 'scaleY(0.88) translateY(8px)'
+
+  // 画像をにっこりにフェード
+  crossfadeTo(POSES.idle, 0.6)
+
+  setTimeout(() => {
+    setStateClass('idle')
+    wrap.style.transition = ''
+    wrap.style.transform  = ''  // CSS アニメが引き継ぐ
+    transitioning = false
+  }, 680)
+
+  if (Math.random() < 0.65)
+    setTimeout(() => showBubble(IDLE_MSGS[Math.floor(Math.random() * IDLE_MSGS.length)]), 1000)
+
+  stateTimer = setTimeout(() => {
+    bubble.classList.remove('show')
+    Math.random() < 0.28 ? goWorking() : startWalking()
+  }, 5000 + Math.random() * 6000)
+}
+
+/* 作業：ゆっくりしゃがんでPC */
+function goWorking() {
+  clearSchedule()
+  transitioning = true
+
+  wrap.style.animationName   = 'none'
+  shadow.style.animationName = 'none'
+  wrap.style.transition      = 'transform 0.65s ease-in'
+  wrap.style.transform       = 'scaleY(0.85) translateY(10px)'
+
+  crossfadeTo(POSES.working, 0.65)
+
+  setTimeout(() => {
+    setStateClass('working')
+    wrap.style.transition = ''
+    wrap.style.transform  = ''
+    showBubble('おしごと中〜 💻', 4500)
+    transitioning = false
+  }, 700)
+
+  stateTimer = setTimeout(() => {
+    bubble.classList.remove('show')
+    startWalking()
+  }, 6500)
+}
+
+/* ────────────────────────────────
+   歩行フレーム更新
+──────────────────────────────── */
+function applyWalkFrame(dt) {
+  frameTime += dt
+  if (frameTime >= FRAME_DUR) {
+    frameTime -= FRAME_DUR
+    frameIndex = (frameIndex + 1) % 4
+    crossfadeTo(walkImg(), XFADE_WALK)
+  }
+  // 遷移アニメ中は bob しない
+  if (!transitioning) {
+    const t   = (frameIndex + frameTime / FRAME_DUR) / 4
+    const bob = Math.abs(Math.sin(t * Math.PI * 2)) * STEP_H
+    wrap.style.transform = `translateY(${-bob}px)`
+    const sc = 1 - Math.abs(Math.sin(t * Math.PI * 2)) * 0.35
+    shadow.style.width   = (82 * sc) + 'px'
+    shadow.style.opacity = (0.6 - (1 - sc) * 0.45).toString()
+  }
+}
+
+/* ────────────────────────────────
+   メインループ
+──────────────────────────────── */
+function loop(ts) {
+  if (!lastTs) lastTs = ts
+  const dt = Math.min((ts - lastTs) / 1000, 0.1)
+  lastTs = ts
+
+  if (!isDragging && !pinned && (state === 'walking' || state === 'excited')) {
+    winX += dir * speed * dt
+    const maxX = SCREEN_W - WIN_W
+    if (winX >= maxX) {
+      winX = maxX
+      if (dir !== -1) { dir = -1; frameIndex = 0; frameTime = 0; crossfadeTo(walkImg(), XFADE_WALK) }
+    }
+    if (winX <= 0) {
+      winX = 0
+      if (dir !== 1) { dir = 1; frameIndex = 0; frameTime = 0; crossfadeTo(walkImg(), XFADE_WALK) }
+    }
+    window.loku.moveWindow(winX, winY)
+    if (state === 'walking') applyWalkFrame(dt)
+    if (!transitioning && Math.random() < 0.002) goIdle()
+  }
+
+  requestAnimationFrame(loop)
+}
+
+/* ────────────────────────────────
+   固定モード
+──────────────────────────────── */
+function setPinned(val) {
+  pinned = val
+  if (pinned) {
+    clearSchedule()
+    clearTimeout(bubbleTimer)
+    bubble.classList.remove('show')
+    isDragging = false
+    transitioning = false
+    wrap.style.animationName   = 'none'
+    shadow.style.animationName = 'none'
+    wrap.style.transition      = 'transform 0.5s ease-out'
+    wrap.style.transform       = ''
+    crossfadeTo('poses/front.png', 0.45)
+    lokuEl.classList.remove('state-walking','state-idle','state-working','state-excited')
+    state = 'pinned'
+    lokuEl.style.cursor = 'default'
+    // 影を固定サイズに
+    shadow.style.transition = 'width 0.5s, opacity 0.5s'
+    shadow.style.width   = '82px'
+    shadow.style.opacity = '0.5'
+  } else {
+    lokuEl.style.cursor = 'grab'
+    shadow.style.transition = ''
+    startWalking()
+  }
+}
+
+window.loku.onSetPinned((val) => setPinned(val))
+
+/* ────────────────────────────────
+   マウスイベント
+──────────────────────────────── */
+document.addEventListener('mousemove', (e) => {
+  const rect = lokuEl.getBoundingClientRect()
+  const over = e.clientX >= rect.left && e.clientX <= rect.right &&
+               e.clientY >= rect.top  && e.clientY <= rect.bottom
+
+  if (isDragging) {
+    const dx = e.screenX - dragStartSX
+    const dy = e.screenY - dragStartSY
+    if (Math.abs(dx) + Math.abs(dy) > 5) dragMoved = true
+    if (dragMoved) {
+      winX = Math.max(0, Math.min(dragStartWinX + dx, SCREEN_W - WIN_W))
+      winY = Math.max(0, Math.min(dragStartWinY + dy, SCREEN_H - WIN_H))
+      window.loku.moveWindow(winX, winY)
+    }
+  }
+
+  if (over !== isHovering) {
+    isHovering = over
+    window.loku.setIgnoreMouse(!over)
+  }
+})
+
+lokuEl.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || pinned) return
+  isDragging = true; dragMoved = false
+  dragStartSX = e.screenX; dragStartSY = e.screenY
+  dragStartWinX = winX;    dragStartWinY = winY
+  e.preventDefault()
+})
+
+document.addEventListener('mouseup', (e) => {
+  if (e.button !== 0 || !isDragging) return
+  isDragging = false
+  if (!dragMoved) window.loku.openChat()
+  else startWalking()
+})
+
+document.addEventListener('mouseleave', () => {
+  if (isHovering) { isHovering = false; window.loku.setIgnoreMouse(true) }
+})
+
+lokuEl.addEventListener('contextmenu', (e) => {
+  e.preventDefault(); window.loku.showMenu()
+})
+
+/* ────────────────────────────────
+   未読通知
+──────────────────────────────── */
+window.loku.onUnread((count) => {
+  badge.textContent = count > 99 ? '99+' : count
+  badge.classList.toggle('visible', count > 0)
+  if (count > 0) {
+    clearSchedule()
+    wrap.style.animationName = 'none'
+    shadow.style.animationName = 'none'
+    crossfadeTo(POSES.excited, 0.3)
+    setStateClass('excited')
+    speed = 140
+    showBubble('📬 未読が ' + count + ' 件！', 5000)
+    stateTimer = setTimeout(() => startWalking(), 9000)
+  }
+})
+
+/* ────────────────────────────────
+   起動
+──────────────────────────────── */
+// 歩行フレームを全部プリロード（初回フラッシュ防止）
+;[0,1,2,3].forEach(i => {
+  ['right','left'].forEach(d => { new Image().src = `poses/walk_${d}_${i}.png` })
+})
+
+shadow.style.width = '82px'
+// 初期状態: frameA 前面・表示、frameB 背面・非表示
+frameA.src = 'poses/walk_right_0.png'
+frameB.src = 'poses/walk_right_1.png'
+frameA.style.opacity = '1'
+frameB.style.opacity = '0'
+showingA = true
+startWalking()
+requestAnimationFrame(loop)
+</script>
+</body>
+</html>
