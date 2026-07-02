@@ -1,0 +1,168 @@
+'use client'
+
+import React, { useState, useEffect } from 'react'
+import { createSupabaseBrowser } from '@/lib/supabase'
+import { useRouter } from 'next/navigation'
+
+const BASE_URL = 'https://my-app-five-henna-79.vercel.app'
+
+export default function SettingsPage() {
+  const router = useRouter()
+  const supabase = createSupabaseBrowser()
+  const [userId, setUserId] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const [lineAccountId, setLineAccountId] = useState('')
+  const [webhookSecret, setWebhookSecret] = useState('')
+  const [storeName, setStoreName] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    async function load() {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+      setUserId(user.id)
+      const { data } = await supabase.from('user_settings').select('*').eq('user_id', user.id).single()
+      if (data) {
+        setApiKey(data.loku_api_key ?? '')
+        setLineAccountId(data.loku_line_account_id ?? '')
+        setWebhookSecret(data.loku_webhook_secret ?? '')
+        setStoreName(data.store_name ?? '')
+      }
+      setLoading(false)
+    }
+    load()
+  }, [supabase])
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+    await supabase.from('user_settings').upsert({
+      user_id: user.id,
+      loku_api_key: apiKey,
+      loku_line_account_id: lineAccountId,
+      loku_webhook_secret: webhookSecret,
+      store_name: storeName,
+      updated_at: new Date().toISOString(),
+    })
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut()
+    router.push('/login')
+    router.refresh()
+  }
+
+  function copyWebhookUrl() {
+    navigator.clipboard.writeText(`${BASE_URL}/api/webhooks/loku/${userId}`)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  if (loading) return (
+    <div className="lg:ml-56 flex-1 px-4 py-6 flex items-center justify-center">
+      <p className="text-muted-foreground text-sm">読み込み中...</p>
+    </div>
+  )
+
+  return (
+    <div className="lg:ml-56 flex-1 px-4 py-6 lg:p-8 max-w-lg">
+      <h1 className="text-xl font-bold text-foreground mb-6">設定</h1>
+
+      <form onSubmit={handleSave} className="flex flex-col gap-5">
+        {/* 店舗情報 */}
+        <section className="bg-card border border-border rounded-2xl p-5 flex flex-col gap-4">
+          <h2 className="font-semibold text-foreground text-sm">店舗情報</h2>
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">店舗名・ビジネス名</label>
+            <input
+              type="text"
+              value={storeName}
+              onChange={e => setStoreName(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm outline-none focus:ring-2 focus:ring-[#06C755]"
+            />
+          </div>
+        </section>
+
+        {/* Loku API 連携 */}
+        <section className="bg-card border border-border rounded-2xl p-5 flex flex-col gap-4">
+          <h2 className="font-semibold text-foreground text-sm">Loku API 連携</h2>
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">API キー</label>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={e => setApiKey(e.target.value)}
+              placeholder="loku_..."
+              className="w-full px-3 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm outline-none focus:ring-2 focus:ring-[#06C755] font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">LINE アカウント ID</label>
+            <input
+              type="text"
+              value={lineAccountId}
+              onChange={e => setLineAccountId(e.target.value)}
+              placeholder="line_account_..."
+              className="w-full px-3 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm outline-none focus:ring-2 focus:ring-[#06C755] font-mono"
+            />
+          </div>
+        </section>
+
+        {/* Webhook 設定 */}
+        <section className="bg-card border border-border rounded-2xl p-5 flex flex-col gap-4">
+          <h2 className="font-semibold text-foreground text-sm">Loku Webhook 設定</h2>
+
+          {/* Webhook URL */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">あなたの Webhook URL</label>
+            <div className="flex gap-2">
+              <div className="flex-1 px-3 py-2.5 rounded-xl border border-border bg-background text-[11px] text-muted-foreground font-mono overflow-hidden text-ellipsis whitespace-nowrap">
+                {userId ? `${BASE_URL}/api/webhooks/loku/${userId}` : '読み込み中...'}
+              </div>
+              <button
+                type="button"
+                onClick={copyWebhookUrl}
+                className="px-3 py-2 rounded-xl border border-border text-xs text-foreground hover:bg-background transition-all shrink-0"
+              >
+                {copied ? '✓' : 'コピー'}
+              </button>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">この URL を Loku の Webhook 設定に登録してください</p>
+          </div>
+
+          {/* Signing Secret */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">Signing Secret（whsec_...）</label>
+            <input
+              type="password"
+              value={webhookSecret}
+              onChange={e => setWebhookSecret(e.target.value)}
+              placeholder="whsec_..."
+              className="w-full px-3 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm outline-none focus:ring-2 focus:ring-[#06C755] font-mono"
+            />
+          </div>
+        </section>
+
+        <button
+          type="submit"
+          className="w-full py-3 rounded-xl text-white font-semibold text-sm transition-all"
+          style={{ background: 'linear-gradient(135deg, #06C755 0%, #04A844 100%)' }}
+        >
+          {saved ? '✓ 保存しました' : '保存する'}
+        </button>
+      </form>
+
+      <button
+        onClick={handleLogout}
+        className="mt-6 w-full py-3 rounded-xl border border-border text-muted-foreground text-sm hover:bg-card transition-all"
+      >
+        ログアウト
+      </button>
+    </div>
+  )
+}

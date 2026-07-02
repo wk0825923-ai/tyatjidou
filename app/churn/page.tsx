@@ -69,7 +69,7 @@ function computeChurnRisk(f: ScoredFriend): ChurnRiskFriend | null {
       return {
         ...f, riskLevel: 'critical',
         riskScore: 95,
-        riskReason: `${totalDays}日間連絡なし。実質皁E��関係が途絶えてぁE��す`,
+        riskReason: `${totalDays}日間連絡なし。実質的に関係が途絶えています`,
         riskRecommendation: 'すぐに近況確認メッセージを送りましょう',
       }
     }
@@ -81,14 +81,14 @@ function computeChurnRisk(f: ScoredFriend): ChurnRiskFriend | null {
       return {
         ...f, riskLevel: 'high',
         riskScore: 75,
-        riskReason: `30日以冁E��${f.msgCount30d}件の会話があった�Eに${d}日間連絡なし`,
+        riskReason: `30日以内に${f.msgCount30d}件の会話があったのに${d}日間連絡なし`,
         riskRecommendation: '以前の会話を参考にした個別メッセージが効果的です',
       }
     }
     return {
       ...f, riskLevel: 'high',
       riskScore: 65,
-      riskReason: `${d}日間連絡なし。関係が冷えてぁE��す`,
+      riskReason: `${d}日間連絡なし。関係が冷えています`,
       riskRecommendation: '近況確認や季節のご挨拶を送りましょう',
     }
   }
@@ -108,7 +108,7 @@ function computeChurnRisk(f: ScoredFriend): ChurnRiskFriend | null {
     return {
       ...f, riskLevel: 'medium',
       riskScore: 40,
-      riskReason: `${d}日間、相手から�E返信がありません`,
+      riskReason: `${d}日間、相手からの返信がありません`,
       riskRecommendation: '別のアプローチで再度コンタクトを試みましょう',
     }
   }
@@ -150,7 +150,7 @@ export default function ChurnPage() {
 
   async function handleQuickSend(f: ChurnRiskFriend) {
     setSending(prev => new Set(prev).add(f.id))
-    const msg = `お乁E��ぶりです！E{f.display_name}さん、最近いかがお過ごしですか�E�またご連絡できれば嬉しぁE��す。`
+    const msg = `お久しぶりです！${f.display_name}さん、最近いかがお過ごしですか？またご連絡できれば嬉しいです。`
     await supabase.from('pending_sends').insert({ friend_id: f.id, message: msg })
     setSent(prev => new Set(prev).add(f.id))
     setSending(prev => { const s = new Set(prev); s.delete(f.id); return s })
@@ -173,14 +173,14 @@ export default function ChurnPage() {
           </div>
           <h1 className="text-2xl font-bold text-foreground">チャーンリスク</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            関係が冷え込む前に介�Eが忁E��な友だちをAIが検知しました
+            関係が冷え込む前に介入が必要な友だちをAIが検知しました
           </p>
         </div>
 
         {loading ? (
           <div className="flex items-center gap-3 text-muted-foreground py-20 justify-center">
             <Clock size={20} className="animate-spin" />
-            <span>刁E��中...</span>
+            <span>読み込み中...</span>
           </div>
         ) : (
           <>

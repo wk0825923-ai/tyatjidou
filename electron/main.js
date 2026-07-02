@@ -54,7 +54,10 @@ function openChat() {
     height: Math.min(900, height),
     title: 'Loku AIアシスタント',
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true },
+    webPreferences: {
+      contextIsolation: true,
+      preload: path.join(__dirname, 'chat-preload.js'),
+    },
   })
   chatWin.maximize()
   chatWin.loadURL(CHAT_URL)
@@ -78,6 +81,16 @@ async function fetchUnread() {
 }
 
 ipcMain.on('open-chat', () => openChat())
+
+ipcMain.on('toggle-mascot', () => {
+  if (!mascotWin || mascotWin.isDestroyed()) {
+    createMascot()
+  } else if (mascotWin.isVisible()) {
+    mascotWin.hide()
+  } else {
+    mascotWin.show()
+  }
+})
 
 ipcMain.on('show-context-menu', () => {
   const menu = Menu.buildFromTemplate([

@@ -1,8 +1,29 @@
 'use client'
 
+import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Mail, BarChart2, MessageSquare, CalendarCheck, Radio } from 'lucide-react'
+import { Mail, BarChart2, MessageSquare, CalendarCheck, Radio, Settings } from 'lucide-react'
+
+function MascotToggle() {
+  return (
+    <button
+      onClick={() => {
+        // Electron の場合はネイティブマスコット、ブラウザの場合はウェブマスコット
+        const bridge = (window as any).electronBridge
+        if (bridge) {
+          bridge.toggleMascot()
+        } else {
+          (window as any).__mascotToggle?.()
+        }
+      }}
+      className="text-xl leading-none p-1 rounded-lg hover:bg-background transition-all"
+      title="マスコットを表示/非表示"
+    >
+      🤖
+    </button>
+  )
+}
 
 const G = '#06C755'
 
@@ -12,6 +33,7 @@ const NAV = [
   { href: '/pairs',     label: 'Q&A',      Icon: MessageSquare },
   { href: '/today',     label: 'ToDo',     Icon: CalendarCheck },
   { href: '/broadcast', label: '配信',     Icon: Radio         },
+  { href: '/settings',  label: '設定',     Icon: Settings      },
 ]
 
 export function MobileNav() {
@@ -24,7 +46,8 @@ export function MobileNav() {
           style={{ background: 'linear-gradient(135deg, #06C755 0%, #04A844 100%)' }}>
           <span className="text-white font-black text-base leading-none">L</span>
         </div>
-        <span className="font-bold text-foreground text-[15px]">Loku AIアシスタント</span>
+        <span className="font-bold text-foreground text-[15px] flex-1">Loku AIアシスタント</span>
+        <MascotToggle />
       </header>
 
       {/* ボトムナビゲーション */}

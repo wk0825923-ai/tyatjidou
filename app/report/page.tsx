@@ -141,7 +141,7 @@ export default function ReportPage() {
         <div className="mb-8">
           <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
             <FileText size={14} />
-            <span>週次レポ�EチE· {WEEK_RANGE.label}</span>
+            <span>週次レポート · {WEEK_RANGE.label}</span>
           </div>
           <h1 className="text-2xl font-bold text-foreground">週次インテリジェンスレポート</h1>
           <p className="text-muted-foreground text-sm mt-1">LINE友だちとのコミュニケーション状況を自動集計しました</p>
@@ -150,17 +150,17 @@ export default function ReportPage() {
         {loading ? (
           <div className="flex items-center gap-3 text-muted-foreground py-20 justify-center">
             <Clock size={20} className="animate-spin" />
-            <span>雁E��中...</span>
+            <span>読み込み中...</span>
           </div>
         ) : (
           <div className="space-y-6">
             {/* KPI 4极E*/}
             <div className="grid grid-cols-4 gap-3">
               {[
-                { label: '受信メチE��ージ', value: totalMsg7d, d: msgDiff, Icon: MessageCircle },
-                { label: '送信メチE��ージ', value: totalOut7d, d: outDiff, Icon: ArrowRight },
-                { label: 'アクチE��ブな友だち', value: active7d.length, d: activeDiff, Icon: Users },
-                { label: '平坁E�E量スコア', value: avgScore, d: { label: `/ 100`, up: null, pct: 0 }, Icon: Flame },
+                { label: '受信メッセージ', value: totalMsg7d, d: msgDiff, Icon: MessageCircle },
+                { label: '送信メッセージ', value: totalOut7d, d: outDiff, Icon: ArrowRight },
+                { label: 'アクティブな友だち', value: active7d.length, d: activeDiff, Icon: Users },
+                { label: '平均熱量スコア', value: avgScore, d: { label: `/ 100`, up: null, pct: 0 }, Icon: Flame },
               ].map(k => (
                 <div key={k.label} className="bg-card rounded-2xl border border-border p-4">
                   <div className="flex items-start justify-between mb-2">
@@ -266,7 +266,8 @@ export default function ReportPage() {
                     {churnRisk.length > 0 && (
                       <Link href="/churn"
                         className="block text-center text-[11px] text-line-green font-semibold py-2 hover:opacity-70 transition-opacity">
-                        全てのリスクを見る ↁE                      </Link>
+                        全てのリスクを見る →
+                      </Link>
                     )}
                   </div>
                 )}
@@ -282,8 +283,8 @@ export default function ReportPage() {
               <div className="space-y-2">
                 {[
                   totalMsg7d === 0 && { icon: MessageCircle, text: '今週メッセージがありませんでした。アクティブな友だちにメッセージを送ることを検討してください', color: '#D97706' },
-                  churnRisk.length > 0 && { icon: AlertTriangle, text: `\人にチャーンリスクがあります。チャーン検知で確認してフォローアップしましょう`, color: '#DC2626', link: '/churn' },
-                  statusCounts.hot > 0 && { icon: Flame, text: `ホット顧客\人 - 関係が好調です。購入紹介につながるアクションを試しましょう`, color: '#F97316' },
+                  churnRisk.length > 0 && { icon: AlertTriangle, text: `${churnRisk.length}人にチャーンリスクがあります。チャーン検知で確認してフォローアップしましょう`, color: '#DC2626', link: '/churn' },
+                  statusCounts.hot > 0 && { icon: Flame, text: `ホット顧客${statusCounts.hot}人 - 関係が好調です。購入紹介につながるアクションを試しましょう`, color: '#F97316' },
                   active7d.length === 0 && { icon: Users, text: '今週はやり取りがなかった週です。パーソナル配信で一斉にフォローアップしましょう', color: '#7C3AED', link: '/broadcast' },
                   { icon: CheckCircle, text: '今日のアクションリストで優先度の高い友だちから対応しましょう', color: '#06C755', link: '/today' },
                 ].filter(Boolean).slice(0, 4).map((item, i) => {

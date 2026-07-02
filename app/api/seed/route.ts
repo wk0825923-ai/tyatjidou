@@ -1,10 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+import { getAuthenticatedUser } from '@/lib/auth-route'
 
 const FRIENDS = [
   {
@@ -40,47 +35,21 @@ const FRIENDS = [
 ]
 
 const SAMPLE_INBOX = [
-  {
-    friend_id: '01KT6QY3D1S912QJEYPCMDWDC2',
-    message: '✨',
-    direction: 'inbound',
-    status: 'pending',
-    received_at: '2026-06-03T12:39:36.045Z',
-  },
-  {
-    friend_id: '01KP676NFPBDMXT01J4J9K6YTR',
-    message: 'Lokuについて教えてください',
-    direction: 'inbound',
-    status: 'replied',
-    received_at: '2026-04-30T15:05:00.000Z',
-  },
-  {
-    friend_id: '01KP676NFPBDMXT01J4J9K6YTR',
-    message: 'LokuはLINE公式アカウントをスマートに管理できるツールです！友だちの管理やメッセージの自動化が得意です。',
-    direction: 'outbound',
-    status: 'replied',
-    received_at: '2026-04-30T15:08:00.000Z',
-  },
-  {
-    friend_id: '01KP676NFPBDMXT01J4J9K6YTR',
-    message: 'こんにちは',
-    direction: 'outbound',
-    status: 'replied',
-    received_at: '2026-06-30T09:19:41.741Z',
-  },
-  {
-    friend_id: '01KNHBHKAF43C7B64XT6X3YEZD',
-    message: 'こんにちは',
-    direction: 'outbound',
-    status: 'replied',
-    received_at: '2026-06-30T09:20:34.529Z',
-  },
+  { friend_id: '01KT6QY3D1S912QJEYPCMDWDC2', message: '✨', direction: 'inbound', status: 'pending', received_at: '2026-06-03T12:39:36.045Z' },
+  { friend_id: '01KP676NFPBDMXT01J4J9K6YTR', message: 'Lokuについて教えてください', direction: 'inbound', status: 'replied', received_at: '2026-04-30T15:05:00.000Z' },
+  { friend_id: '01KP676NFPBDMXT01J4J9K6YTR', message: 'LokuはLINE公式アカウントをスマートに管理できるツールです！', direction: 'outbound', status: 'replied', received_at: '2026-04-30T15:08:00.000Z' },
+  { friend_id: '01KP676NFPBDMXT01J4J9K6YTR', message: 'こんにちは', direction: 'outbound', status: 'replied', received_at: '2026-06-30T09:19:41.741Z' },
+  { friend_id: '01KNHBHKAF43C7B64XT6X3YEZD', message: 'こんにちは', direction: 'outbound', status: 'replied', received_at: '2026-06-30T09:20:34.529Z' },
 ]
 
 export async function POST() {
+  const { user, supabase, errorResponse } = await getAuthenticatedUser()
+  if (errorResponse) return errorResponse
+
+  const friendsWithUser = FRIENDS.map(f => ({ ...f, user_id: user!.id }))
   const { error: friendsError } = await supabase
     .from('loku_friends')
-    .upsert(FRIENDS, { onConflict: 'id' })
+    .upsert(friendsWithUser, { onConflict: 'id' })
 
   if (friendsError) {
     return NextResponse.json({ error: friendsError.message }, { status: 500 })
@@ -91,7 +60,8 @@ export async function POST() {
     .select('*', { count: 'exact', head: true })
 
   if ((count || 0) === 0) {
-    const { error: inboxError } = await supabase.from('inbox').insert(SAMPLE_INBOX)
+    const inboxWithUser = SAMPLE_INBOX.map(m => ({ ...m, user_id: user!.id }))
+    const { error: inboxError } = await supabase.from('inbox').insert(inboxWithUser)
     if (inboxError) {
       return NextResponse.json({ error: inboxError.message }, { status: 500 })
     }

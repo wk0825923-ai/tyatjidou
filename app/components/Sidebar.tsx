@@ -1,10 +1,11 @@
 'use client'
 
+import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   Mail, BarChart2, MessageSquare,
-  CalendarCheck, Radio, AlertTriangle, FileText,
+  CalendarCheck, Radio, AlertTriangle, FileText, Settings,
 } from 'lucide-react'
 
 const G = '#06C755'
@@ -67,12 +68,31 @@ export function Sidebar() {
       </nav>
 
       {/* フッター */}
-      <div className="p-4 border-t border-border">
+      <div className="p-4 border-t border-border space-y-2">
+        <MascotButton />
+        <NavItem href="/settings" label="設定" Icon={Settings} />
         <div className="flex items-center gap-2 px-1">
           <div className="w-2 h-2 rounded-full bg-line-green" />
           <p className="text-[11px] text-muted-foreground">オンライン</p>
         </div>
       </div>
     </aside>
+  )
+}
+
+function MascotButton() {
+  const [isElectron, setIsElectron] = React.useState(false)
+  React.useEffect(() => {
+    setIsElectron(!!(window as any).electronBridge)
+  }, [])
+  if (!isElectron) return null
+  return (
+    <button
+      onClick={() => (window as any).electronBridge.toggleMascot()}
+      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[12px] font-medium text-muted-foreground hover:bg-background hover:text-foreground transition-all border border-border"
+    >
+      <span className="text-base leading-none">🤖</span>
+      マスコットを表示
+    </button>
   )
 }

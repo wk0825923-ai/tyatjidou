@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+import { getAuthenticatedUser } from '@/lib/auth-route'
 
 export async function POST(req: NextRequest) {
+  const { user, supabase, errorResponse } = await getAuthenticatedUser()
+  if (errorResponse) return errorResponse
+
   const { friendId, message, inboxId, question } = await req.json()
 
   if (!friendId || !message) {
     return NextResponse.json({ error: 'friendId と message は必須です' }, { status: 400 })
   }
 
+  const uid = user!.id
+
   const { data: pendingSend, error: sendError } = await supabase
     .from('pending_sends')
-    .insert({ friend_id: friendId, message, inbox_id: inboxId || null })
+    .insert({ friend_id: friendId, message, inbox_id: inboxId || null, user_id: uid })
     .select()
     .single()
 
@@ -24,11 +24,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (question) {
-    await supabase.from('message_pairs').insert({
-      friend_id: friendId,
-      question,
-      reply: message,
-    })
+    await supabase.from('message_pairs').insert({ friend_id: friendId, question, reply: message, user_id: uid })
   }
 
   if (inboxId) {
@@ -36,17 +32,17 @@ export async function POST(req: NextRequest) {
   }
 
   await supabase.from('inbox').insert({
-    friend_id: friendId,
-    message,
-    direction: 'outbound',
-    status: 'replied',
-    received_at: new Date().toISOString(),
+    friend_id: friendId, message, direction: 'outbound',
+    status: 'replied', received_at: new Date().toISOString(), user_id: uid,
   })
 
   return NextResponse.json({ success: true, id: pendingSend.id })
 }
 
 export async function GET() {
+  const { supabase, errorResponse } = await getAuthenticatedUser()
+  if (errorResponse) return errorResponse
+
   const { data } = await supabase
     .from('pending_sends')
     .select('*, loku_friends(display_name)')

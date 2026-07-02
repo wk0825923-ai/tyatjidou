@@ -188,7 +188,7 @@ export default function BroadcastPage() {
           </p>
         </div>
 
-        {/* スチE��プインジケーター */}
+        {/* ステップインジケーター */}
         <div className="flex items-center gap-0 mb-8">
           {[
             { n: 1, label: '設定' },
@@ -214,13 +214,13 @@ export default function BroadcastPage() {
           })}
         </div>
 
-        {/* ── スチE��チE: 設宁E── */}
+        {/* ── ステップ: 設定 ── */}
         {step === 'setup' && (
           <div className="space-y-6">
-            {/* 目皁E�E劁E*/}
+            {/* 目的・説明 */}
             <div className="bg-card rounded-2xl border border-border p-6">
               <label className="block text-sm font-semibold text-foreground mb-2">
-                配信の目皁E<span className="text-red-500">*</span>
+                配信の目的<span className="text-red-500">*</span>
               </label>
               <textarea
                 value={purpose}
@@ -316,13 +316,13 @@ export default function BroadcastPage() {
           </div>
         )}
 
-        {/* ── スチE��チE: 生�E中 ── */}
+        {/* ── ステップ: 生成中 ── */}
         {step === 'generating' && (
           <div className="bg-card rounded-2xl border border-border p-8">
             <div className="flex items-center gap-3 mb-6">
               <Loader2 size={20} className="animate-spin text-line-green" />
               <div>
-                <p className="font-semibold text-foreground">AIがメチE��ージを生成中...</p>
+                <p className="font-semibold text-foreground">AIがメッセージを生成中...</p>
                 <p className="text-[12px] text-muted-foreground mt-0.5">{doneCount}/{rows.length}件完了</p>
               </div>
             </div>
@@ -351,14 +351,14 @@ export default function BroadcastPage() {
           </div>
         )}
 
-        {/* ── スチE��チE: プレビュー�E�E��信 ── */}
+        {/* ── ステップ: プレビュー・送信 ── */}
         {step === 'preview' && (
           <div className="space-y-4">
             {/* 一括送信バ�E */}
             <div className="bg-card rounded-2xl border border-border p-4 flex items-center justify-between">
               <div>
                 <p className="font-semibold text-foreground text-sm">
-                  {rows.filter(r => r.status === 'done').length}件のメチE��ージが生成されました
+                  {rows.filter(r => r.status === 'done').length}件のメッセージが生成されました
                 </p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
                   内容を確認してから送信してください
