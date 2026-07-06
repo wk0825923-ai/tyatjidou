@@ -34,7 +34,7 @@ const MAIN_NAV = [
 ]
 
 const MORE_NAV = [
-  { href: '/market', label: 'のれん分け', Icon: Store },
+  { href: '/market', label: 'Lokuちゃん', Icon: Store },
   { href: '/pairs',  label: 'Q&A',      Icon: MessageSquare },
   { href: '/today',  label: 'ToDo',     Icon: CalendarCheck },
   { href: '/churn',  label: 'チャーン', Icon: TrendingDown  },

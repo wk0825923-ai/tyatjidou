@@ -123,9 +123,9 @@ export default function MarketPage() {
         <div className="sticky top-14 lg:top-0 z-20 bg-white border-b border-[#E5E9F0] px-6 py-4 flex items-center justify-between">
           <div>
             <h1 className="text-[15px] font-bold text-[#0D1421] flex items-center gap-2">
-              <Store size={16} color={G} /> のれん分けマーケット
+              <Store size={16} color={G} /> Lokuちゃんマーケット
             </h1>
-            <p className="text-xs text-[#9CA0B0] mt-0.5">育てたAIマスコットを売買・データ還流で育てる</p>
+            <p className="text-xs text-[#9CA0B0] mt-0.5">育てたLokuちゃんを迎え合う・データ還流で育てる</p>
           </div>
           <div className="flex items-center gap-2 text-sm px-4 py-2 rounded-xl font-semibold bg-[#FFF9EC] text-[#B4820E] border border-[#F3E3B0]">
             <Wallet size={14} /> 残高 ¥{wallet.toLocaleString()}
@@ -332,11 +332,11 @@ function MascotDetail({ m, owned, canAfford, onBack, onBuy }: {
             ) : (
               <>
                 <div className="text-2xl font-black mb-1" style={{ color: G }}>¥{m.price.toLocaleString()}</div>
-                <p className="text-xs text-[#9CA0B0] mb-4">のれん分け価格・再販不可 / 利用データは元の育て主にも匿名で還流</p>
+                <p className="text-xs text-[#9CA0B0] mb-4">お迎え価格・再販不可 / 利用データは元の育て主にも匿名で還流</p>
                 <button onClick={onBuy} disabled={!canAfford}
                   className="px-6 py-3 rounded-xl text-white font-bold text-[15px] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                   style={{ background: G }}>
-                  🏮 のれん分けを受ける
+                  🐣 この子を迎える
                 </button>
                 {!canAfford && <p className="text-[11px] text-[#EF4444] mt-2">残高が足りません</p>}
               </>
@@ -362,14 +362,14 @@ function SellerDashboard({ reflux, sellerBoost, royalty, salesCount, onSimulate 
         <span className="text-4xl">🦊</span>
         <div>
           <p className="font-bold text-[#0D1421]">あなたのマスコット「こまちゃん」</p>
-          <p className="text-[13px] text-[#9CA0B0]">のれん分け先が使うほど、還流データで学習量と精度が上がります</p>
+          <p className="text-[13px] text-[#9CA0B0]">お迎え先が使うほど、還流データで学習量と精度が上がります</p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <MetricCard Icon={Sparkles} k="学習した返信数" v={trained.toLocaleString()} delta={sellerBoost > 0 ? `+${sellerBoost.toLocaleString()} (還流)` : '還流待ち'} accent />
         <MetricCard Icon={TrendingUp} k="応答精度" v={`${acc}%`} delta={acc > baseAcc ? `+${acc - baseAcc}pt` : '—'} accent />
-        <MetricCard Icon={Users} k="のれん分け先" v={`${salesCount}件`} delta="" />
+        <MetricCard Icon={Users} k="お迎え先" v={`${salesCount}件`} delta="" />
         <MetricCard Icon={Wallet} k="継続ロイヤリティ" v={`¥${royalty.toLocaleString()}`} delta="" gold />
       </div>
 
@@ -378,12 +378,12 @@ function SellerDashboard({ reflux, sellerBoost, royalty, salesCount, onSimulate 
           <Repeat size={16} color={G} /> データ還流ログ
         </p>
         <p className="text-[13px] text-[#9CA0B0] mb-3">
-          のれん分け先での利用が、匿名化・抽象化された学習シグナルとして戻ってきます。
+          お迎え先での利用が、匿名化・抽象化された学習シグナルとして戻ってきます。
         </p>
 
         {reflux.length === 0 ? (
           <div className="py-8 text-center text-[#9CA0B0] text-sm">
-            まだ還流はありません。<br />下のボタンで「のれん分け先が接客した」状況をシミュレートできます。
+            まだ還流はありません。<br />下のボタンで「お迎え先が接客した」状況をシミュレートできます。
           </div>
         ) : (
           <div>
@@ -405,7 +405,7 @@ function SellerDashboard({ reflux, sellerBoost, royalty, salesCount, onSimulate 
         <button onClick={onSimulate}
           className="mt-4 px-5 py-2.5 rounded-xl text-white font-bold text-sm flex items-center gap-2"
           style={{ background: G }}>
-          <Repeat size={15} /> のれん分け先の接客をシミュレート
+          <Repeat size={15} /> お迎え先の接客をシミュレート
         </button>
       </div>
     </div>
@@ -417,7 +417,7 @@ function OwnedList({ owned, onSelect }: { owned: string[]; onSelect: (id: string
   if (owned.length === 0) {
     return (
       <div className="py-16 text-center text-[#9CA0B0] text-sm">
-        まだ購入したマスコットはありません。<br />マーケットから&quot;のれん分け&quot;を受けてみましょう。
+        まだ迎えたLokuちゃんはいません。<br />マーケットから気になる子を迎えてみましょう。
       </div>
     )
   }

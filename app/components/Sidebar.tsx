@@ -24,7 +24,7 @@ const NAV_AI = [
 ]
 
 const NAV_MARKET = [
-  { href: '/market', label: 'のれん分けマーケット', Icon: Store },
+  { href: '/market', label: 'Lokuちゃんマーケット', Icon: Store },
 ]
 
 function NavItem({ href, label, Icon }: { href: string; label: string; Icon: React.ElementType }) {
