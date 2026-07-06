@@ -16,6 +16,9 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
 const LOKU_USER_EMAIL = (process.env.LOKU_USER_EMAIL || '').trim()
 const LOKU_USER_PASSWORD = (process.env.LOKU_USER_PASSWORD || '').trim()
+// Loku本体 公式API（送信はこちらを直叩き。ローカル Claude CLI + MCP 依存を排除）
+const LOKU_API_BASE = (process.env.LOKU_API_BASE || 'https://l.oku-ai.co.jp/api/v1').trim()
+const LOKU_API_KEY = (process.env.LOKU_API_KEY || '').trim()
 const CLAUDE_PS1 = 'C:\\Users\\Daiya\\AppData\\Roaming\\npm\\claude.ps1'
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY, {
@@ -57,6 +60,24 @@ function callClaude(prompt, allowedTools) {
   }
 }
 
+// Loku本体 公式APIでテキスト送信。Idempotency-Key で二重送信を防止（同一 row.id なら安全に再送）。
+async function sendLokuMessage(friendId, text, idempotencyKey) {
+  const res = await fetch(`${LOKU_API_BASE}/messages`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${LOKU_API_KEY}`,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify({ friendId, messages: [{ type: 'text', text }] }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    throw new Error(`Loku API ${res.status}: ${body.slice(0, 200)}`)
+  }
+  return res.json().catch(() => ({}))
+}
+
 async function sendViaLoku(row) {
   if (processing.has(row.id)) return
   processing.add(row.id)
@@ -69,18 +90,15 @@ async function sendViaLoku(row) {
       .single()
 
     if (!current || current.status !== 'pending') return
+    if (!LOKU_API_KEY) throw new Error('LOKU_API_KEY 未設定（.env.local に設定してください）')
 
     log(`送信中: ${row.friend_id} - "${row.message}"`)
 
-    const prompt = `mcp__claude_ai_Loku__chat_sendツールだけを使って、以下のメッセージを今すぐ送信してください。他のツールは使わないでください。\nfriendId: ${row.friend_id}\nmessage: ${row.message}`
-    const result = callClaude(prompt, 'mcp__claude_ai_Loku__chat_send')
+    // row.id を Idempotency-Key に使う（再試行しても二重送信されない）
+    await sendLokuMessage(row.friend_id, row.message, row.id)
 
-    if (result.status === 0) {
-      await supabase.from('pending_sends').update({ status: 'sent' }).eq('id', row.id)
-      log(`✓ 送信完了: ${row.id}`)
-    } else {
-      throw new Error(result.stderr?.slice(0, 200) || 'Claude CLI error')
-    }
+    await supabase.from('pending_sends').update({ status: 'sent' }).eq('id', row.id)
+    log(`✓ 送信完了: ${row.id}`)
   } catch (err) {
     log(`✗ 送信失敗 (${row.id}): ${err.message}`)
     await supabase.from('pending_sends').update({ status: 'failed' }).eq('id', row.id)

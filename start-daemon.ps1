@@ -14,7 +14,7 @@ Write-Host ""
 $envFile = Join-Path $scriptDir ".env.local"
 if (Test-Path $envFile) {
   foreach ($line in Get-Content $envFile) {
-    if ($line -match '^\s*(SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|LOKU_USER_EMAIL|LOKU_USER_PASSWORD)\s*=\s*(.*)$') {
+    if ($line -match '^\s*(SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|LOKU_USER_EMAIL|LOKU_USER_PASSWORD|LOKU_API_KEY|LOKU_API_BASE)\s*=\s*(.*)$') {
       $name  = $matches[1]
       $value = $matches[2].Trim().Trim('"')
       [Environment]::SetEnvironmentVariable($name, $value, "Process")
