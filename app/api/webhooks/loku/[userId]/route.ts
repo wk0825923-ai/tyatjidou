@@ -2,12 +2,18 @@ import { createHmac } from 'crypto'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+function stripBom(s: string) {
+  return s.replace(/^﻿/, '').trim()
+}
 
-async function processEvent(eventType: string, payload: Record<string, unknown>, userId: string) {
+function getSupabase() {
+  const key = stripBom(
+    process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  )
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key)
+}
+
+async function processEvent(eventType: string, payload: Record<string, unknown>, userId: string, supabase: ReturnType<typeof getSupabase>) {
   const friend = payload.friend as Record<string, unknown> | undefined
   const message = payload.message as Record<string, unknown> | undefined
 
@@ -99,21 +105,25 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ userId: string }> }
 ) {
+  const supabase = getSupabase()
   const { userId } = await params
   const rawBody = await req.text()
 
-  // ユーザーの webhook secret を取得
+  // ユーザーの webhook secret を取得して署名検証
   const { data: settings } = await supabase
     .from('user_settings')
     .select('loku_webhook_secret')
     .eq('user_id', userId)
     .single()
 
-  const secret = settings?.loku_webhook_secret ?? process.env.LOKU_WEBHOOK_SECRET
-  if (secret) {
+  const rawSecret = settings?.loku_webhook_secret ?? process.env.LOKU_WEBHOOK_SECRET
+  if (rawSecret) {
+    const secret = stripBom(rawSecret)
     const signature = req.headers.get('loku-signature') ?? ''
-    const expected = 'sha256=' + createHmac('sha256', secret.trim()).update(rawBody).digest('hex')
-    if (signature !== expected) {
+    const keyBuf = Buffer.from(secret.replace(/^whsec_/, ''), 'hex')
+    const expectedHex  = 'sha256=' + createHmac('sha256', keyBuf).update(rawBody).digest('hex')
+    const expectedFull = 'sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex')
+    if (signature !== expectedHex && signature !== expectedFull) {
       return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
     }
   }
@@ -127,11 +137,30 @@ export async function POST(
 
   const eventType = (payload.type ?? payload.event ?? 'unknown') as string
 
-  // イベントログ保存とデータ反映を並行実行
-  await Promise.all([
-    supabase.from('webhook_events').insert({ event_type: eventType, payload, user_id: userId }),
-    processEvent(eventType, payload, userId),
-  ])
+  // イベントログ保存（fetch で直接 REST API を呼ぶ）
+  const sbUrl = 'https://jfalipljqvuzigmxzeoy.supabase.co'
+  const sbKey = stripBom(
+    process.env.SUPABASE_SERVICE_ROLE_KEY
+      ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+      ?? ''
+  )
+  const insertRes = await fetch(`${sbUrl}/rest/v1/webhook_events`, {
+    method: 'POST',
+    headers: {
+      'apikey': sbKey,
+      'Authorization': `Bearer ${sbKey}`,
+      'Content-Type': 'application/json',
+      'Prefer': 'return=minimal',
+    },
+    body: JSON.stringify({ event_type: eventType, payload, user_id: userId }),
+  })
+
+  if (!insertRes.ok) {
+    const errText = await insertRes.text()
+    return NextResponse.json({ ok: false, status: insertRes.status, body: errText }, { status: 500 })
+  }
+
+  await processEvent(eventType, payload, userId, supabase)
 
   return NextResponse.json({ ok: true })
 }

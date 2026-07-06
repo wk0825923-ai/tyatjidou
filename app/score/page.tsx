@@ -294,7 +294,7 @@ export default function ScorePage() {
 
       <main className="flex-1 lg:ml-56 min-w-0">
         {/* ヘッダー */}
-        <div className="sticky top-0 z-20 bg-white border-b border-[#E5E9F0] px-6 py-4 flex items-center justify-between">
+        <div className="sticky top-14 lg:top-0 z-20 bg-white border-b border-[#E5E9F0] px-6 py-4 flex items-center justify-between">
           <div>
             <h1 className="text-[15px] font-bold text-[#0D1421]">熱量スコアダッシュボード</h1>
             <p className="text-xs text-[#9CA0B0] mt-0.5">友だちのエンゲージメント分析</p>

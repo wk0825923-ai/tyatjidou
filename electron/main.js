@@ -6,7 +6,7 @@ const SUPABASE_URL = 'https://jfalipljqvuzigmxzeoy.supabase.co'
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpmYWxpcGxqcXZ1emlnbXh6ZW95Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI4MDc2ODcsImV4cCI6MjA5ODM4MzY4N30.Wqw8W3LBJetv0edidP8QJNuuQh0-sRjPgB9kXKmcvjA'
 
 const WIN_W = 200
-const WIN_H = 280
+const WIN_H = 400
 
 let mascotWin = null
 let chatWin   = null
@@ -39,21 +39,16 @@ function createMascot() {
   mascotWin.setIgnoreMouseEvents(true, { forward: true })
 }
 
-function openChat() {
-  unreadCount = 0
-  mascotWin?.webContents.send('unread', 0)
+let pendingOpen = false
 
-  if (chatWin && !chatWin.isDestroyed()) {
-    if (chatWin.isMinimized()) chatWin.restore()
-    chatWin.show(); chatWin.focus()
-    return
-  }
+function createChatWindow() {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize
   chatWin = new BrowserWindow({
     width: Math.min(1200, width),
     height: Math.min(900, height),
     title: 'Loku AIアシスタント',
     autoHideMenuBar: true,
+    show: false,
     webPreferences: {
       contextIsolation: true,
       preload: path.join(__dirname, 'chat-preload.js'),
@@ -61,26 +56,57 @@ function openChat() {
   })
   chatWin.maximize()
   chatWin.loadURL(CHAT_URL)
-  chatWin.once('ready-to-show', () => { chatWin.show(); chatWin.focus() })
+  chatWin.once('ready-to-show', () => {
+    if (pendingOpen) {
+      pendingOpen = false
+      chatWin.show()
+      chatWin.focus()
+    }
+  })
+  // ✕ボタンで閉じずにバックグラウンドへ隠す（Realtime 接続維持）
+  chatWin.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault()
+      chatWin.hide()
+    }
+  })
   chatWin.on('closed', () => { chatWin = null })
 }
 
-async function fetchUnread() {
-  try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/loku_friends?select=unread_count`,
-      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
-    )
-    const data = await res.json()
-    const total = (data || []).reduce((sum, f) => sum + (f.unread_count || 0), 0)
-    if (total !== unreadCount) {
-      unreadCount = total
-      mascotWin?.webContents.send('unread', unreadCount)
-    }
-  } catch {}
+function openChat() {
+  if (!chatWin || chatWin.isDestroyed()) {
+    pendingOpen = true
+    createChatWindow()
+    return
+  }
+  if (chatWin.isMinimized()) chatWin.restore()
+  chatWin.show()
+  chatWin.focus()
 }
 
+
 ipcMain.on('open-chat', () => openChat())
+
+ipcMain.on('webhook-notification', () => {
+  unreadCount++
+  mascotWin?.webContents.send('unread', unreadCount)
+})
+
+// 受信トレイの未読数をマスコットバッジに反映
+ipcMain.on('update-unread', (_, count) => {
+  unreadCount = count
+  mascotWin?.webContents.send('unread', unreadCount)
+})
+
+// カスタムメッセージをマスコットに転送
+ipcMain.on('mascot-messages', (_, msgs) => {
+  mascotWin?.webContents.send('custom-messages', msgs)
+})
+
+// マスコット設定をマスコットに転送
+ipcMain.on('mascot-config', (_, cfg) => {
+  mascotWin?.webContents.send('mascot-config', cfg)
+})
 
 ipcMain.on('toggle-mascot', () => {
   if (!mascotWin || mascotWin.isDestroyed()) {
@@ -129,8 +155,8 @@ ipcMain.on('get-screen-size', (event) => {
 
 app.whenReady().then(() => {
   createMascot()
-  fetchUnread()
-  setInterval(fetchUnread, 15000)
+  createChatWindow()  // バックグラウンドで起動（Realtime 通知受信用）
 })
 
+app.on('before-quit', () => { app.isQuitting = true })
 app.on('window-all-closed', (e) => e.preventDefault())

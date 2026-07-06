@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import type { LokuFriend } from '@/lib/types'
-import { Sidebar } from './components/Sidebar'
 import { Users, MessageCircle, Flame, TrendingUp, Thermometer, Snowflake, Moon } from 'lucide-react'
 
 type HeatStatus = 'hot' | 'warm' | 'cold' | 'dormant'
@@ -105,7 +104,25 @@ export default function InboxPage() {
   const [notice, setNotice] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
 
-  useEffect(() => { fetchFriends() }, [])
+  useEffect(() => {
+    fetchFriends()
+    loadMascotConfig()
+    const interval = setInterval(() => fetchFriends(), 60000)
+    return () => clearInterval(interval)
+  }, [])
+
+  async function loadMascotConfig() {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+    const { data } = await supabase.from('user_settings').select('mascot_hue,mascot_name,mascot_size,mascot_messages').eq('user_id', user.id).single()
+    if (!data) return
+    window.dispatchEvent(new CustomEvent('mascot-config', {
+      detail: { hue: data.mascot_hue ?? 0, name: data.mascot_name ?? 'ロク', size: data.mascot_size ?? 1.0 }
+    }))
+    const msgs = data.mascot_messages ?? []
+    if (msgs.length > 0)
+      window.dispatchEvent(new CustomEvent('mascot-messages', { detail: msgs }))
+  }
 
   async function fetchFriends() {
     setLoading(true)
@@ -140,15 +157,18 @@ export default function InboxPage() {
 
   async function handleSeed() {
     setSeeding(true); setNotice('')
-    const res = await fetch('/api/seed', { method: 'POST' })
-    const data = await res.json()
-    setNotice(data.error ? 'エラー: ' + data.error : data.message || 'データを同期しました')
     await fetchFriends()
+    setNotice('データを更新しました')
     setSeeding(false)
   }
 
   const filtered = filter === 'all' ? friends : friends.filter(f => f.status === filter)
   const totalUnread = friends.reduce((s, f) => s + f.unread_count, 0)
+
+  // 未読数が変化したらマスコットバッジへ反映（Electron IPC 経由）
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('update-unread', { detail: totalUnread }))
+  }, [totalUnread])
   const avgScore = friends.length ? Math.round(friends.reduce((s, f) => s + f.score, 0) / friends.length) : 0
   const hotCount = friends.filter(f => f.status === 'hot').length
   const todayCount = friends.filter(f => f.daysSince !== null && f.daysSince < 1).length
@@ -179,11 +199,9 @@ export default function InboxPage() {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <Sidebar />
-
       <main className="flex-1 lg:ml-56 min-w-0">
         {/* ヘッダー */}
-        <div className="sticky top-0 z-20 bg-card border-b border-border px-6 py-4 flex items-center justify-between">
+        <div className="sticky top-14 lg:top-0 z-20 bg-card border-b border-border px-6 py-4 flex items-center justify-between">
           <div>
             <h1 className="text-[15px] font-bold text-foreground">受信トレイ</h1>
             <p className="text-xs text-muted-foreground mt-0.5">友だち一覧・熱量管理</p>

@@ -4,9 +4,10 @@
 <meta charset="UTF-8">
 <style>
 * { margin:0; padding:0; box-sizing:border-box; user-select:none; }
+:root { --mascot-hue: 0deg; --mascot-scale: 1; }
 body {
   background: transparent;
-  width: 200px; height: 280px;
+  width: 200px; height: 400px;
   overflow: visible;
   position: relative;
 }
@@ -14,7 +15,8 @@ body {
 #loku {
   position: absolute;
   left: 50%; bottom: 0;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--mascot-scale));
+  transform-origin: center bottom;
   width: 150px; height: 240px;
   cursor: grab;
 }
@@ -27,7 +29,10 @@ body {
   height: 200px;
   transform-origin: center bottom;
   will-change: transform;
+  filter: hue-rotate(var(--mascot-hue));
 }
+#shadow { filter: hue-rotate(var(--mascot-hue)); }
+#bubble { filter: hue-rotate(var(--mascot-hue)); }
 
 /* 2枚を重ねてクロスフェード */
 .frame {
@@ -77,11 +82,41 @@ body {
   5%,48%,90%  { width:100px;opacity:0.9; }
   28%,75%     { width:36px; opacity:0.15;}
 }
+@keyframes notify-jump {
+  0%,100% { transform: translateY(0)     scaleX(1)    scaleY(1); }
+  12%     { transform: translateY(0)     scaleX(1.18) scaleY(0.82); }
+  30%     { transform: translateY(-30px) scaleX(0.86) scaleY(1.14) rotate(-6deg); }
+  50%     { transform: translateY(0)     scaleX(1.14) scaleY(0.86); }
+  66%     { transform: translateY(-16px) scaleX(0.92) scaleY(1.08) rotate(4deg); }
+  82%     { transform: translateY(0)     scaleX(1.07) scaleY(0.93); }
+}
+@keyframes shadow-notify {
+  0%,100% { width:82px; opacity:0.6; }
+  12%,50%,82% { width:98px; opacity:0.85; }
+  30%,66%     { width:40px; opacity:0.18; }
+}
 
-#loku.state-idle    #wrap   { animation: float         3.2s ease-in-out infinite; }
-#loku.state-idle    #shadow { animation: shadow-float  3.2s ease-in-out infinite; }
-#loku.state-excited #wrap   { animation: bounce        0.52s ease-in-out infinite; }
-#loku.state-excited #shadow { animation: shadow-bounce 0.52s ease-in-out infinite; }
+#loku.state-idle       #wrap   { animation: float          3.2s ease-in-out infinite; }
+#loku.state-idle       #shadow { animation: shadow-float   3.2s ease-in-out infinite; }
+#loku.state-excited    #wrap   { animation: bounce         0.52s ease-in-out infinite; }
+#loku.state-excited    #shadow { animation: shadow-bounce  0.52s ease-in-out infinite; }
+#loku.state-notifying  #wrap   { animation: notify-jump    0.85s ease-in-out infinite; }
+#loku.state-notifying  #shadow { animation: shadow-notify  0.85s ease-in-out infinite; }
+#loku.state-worried    #wrap   { animation: worry-sway     1.3s ease-in-out infinite; filter: hue-rotate(var(--mascot-hue)) brightness(0.82) saturate(0.6); }
+#loku.state-worried    #shadow { animation: shadow-float   1.3s ease-in-out infinite; }
+#loku.state-backflip   #wrap   { animation: backflip       0.9s cubic-bezier(.25,.46,.45,.94) forwards; }
+
+@keyframes worry-sway {
+  0%,100% { transform: translateX(-5px) rotate(-3deg) scaleX(1.04) scaleY(0.97); }
+  50%     { transform: translateX(5px)  rotate(3deg)  scaleX(0.97) scaleY(1.03); }
+}
+@keyframes backflip {
+  0%   { transform: translateY(0)     rotate(0deg)   scaleX(1)    scaleY(1); }
+  25%  { transform: translateY(-50px) rotate(120deg) scaleX(0.88) scaleY(1.12); }
+  55%  { transform: translateY(-65px) rotate(260deg) scaleX(0.85) scaleY(1.15); }
+  80%  { transform: translateY(-20px) rotate(340deg) scaleX(1.1)  scaleY(0.9);  }
+  100% { transform: translateY(0)     rotate(360deg) scaleX(1)    scaleY(1); }
+}
 
 /* バッジ */
 #badge {
@@ -100,7 +135,7 @@ body {
 /* 吹き出し */
 #bubble {
   position: absolute;
-  bottom: 245px; left: 50%;
+  bottom: calc(var(--mascot-scale) * 240px + 20px); left: 50%;
   transform: translateX(-50%);
   background: white;
   border: 2.5px solid #06C755;
@@ -175,17 +210,167 @@ let dragStartWinX = 0, dragStartWinY = 0
 let dragMoved     = false
 
 let pinned = false
+let pinnedPoseIndex = 0
+const PINNED_POSES = ['poses/smile.png', 'poses/yay.png']
 
 const POSES = {
   idle:    'poses/smile.png',
   working: 'poses/work.png',
   excited: 'poses/excited.png',
 }
-const IDLE_MSGS = [
-  'お疲れ様〜！', 'がんばってるね！', '一緒に頑張ろう！',
-  'なにか手伝えることある？', '今日もいい日だよ！',
-  'Lokuがついてるよ！', 'ひと休みしてね〜',
+// 時間帯別メッセージ
+function getTimeMsgs() {
+  const h = new Date().getHours()
+  if (h >= 5  && h < 10) return ['おはよう！今日も一緒に頑張ろう！', '朝だよ〜！いいスタートを切ろう！', 'おはようございます！今日も元気だよ！']
+  if (h >= 10 && h < 12) return ['午前中も順調？', 'いい感じで進んでる？', 'お客さんとのやり取り任せてね！']
+  if (h >= 12 && h < 14) return ['お昼ちゃんと食べてね〜！', 'ランチタイムだよ！ひと休みしよ！', '午後も一緒に頑張ろう！']
+  if (h >= 14 && h < 17) return ['午後もいい調子！', 'お客さんからの反応どう？', 'なにか手伝えることある？']
+  if (h >= 17 && h < 20) return ['お疲れ様！今日もよく頑張ったね！', '夕方だね〜、もうひと踏ん張り！', 'そろそろ締めに入る時間かな？']
+  if (h >= 20 && h < 24) return ['遅くまでお疲れ様〜！', '夜も頑張ってるね！', 'ゆっくり休んでね、また明日！']
+  return ['夜更かしはほどほどにね〜', '睡眠大事だよ！', 'また明日も一緒にがんばろう！']
+}
+
+const BASE_MSGS = [
+  'がんばってるね！', '一緒に頑張ろう！', 'なにか手伝えることある？',
+  '今日もいい日だよ！', 'Lokuがついてるよ！', 'ひと休みしてね〜',
+  'お客さん大切にしてるね！', 'いつも応援してるよ！', '調子はどう？',
 ]
+
+let customMsgs = []
+let mascotName = 'ロク'
+
+/* ── 音声 (Web Audio API) ── */
+let audioCtx = null
+function getAudio() {
+  if (!audioCtx) audioCtx = new AudioContext()
+  if (audioCtx.state === 'suspended') audioCtx.resume()
+  return audioCtx
+}
+function playSound(type) {
+  try {
+    const ctx = getAudio()
+    if (type === 'pop') {
+      const o = ctx.createOscillator(), g = ctx.createGain()
+      o.connect(g); g.connect(ctx.destination)
+      o.frequency.setValueAtTime(700, ctx.currentTime)
+      o.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.12)
+      g.gain.setValueAtTime(0.25, ctx.currentTime)
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14)
+      o.start(); o.stop(ctx.currentTime + 0.15)
+    } else if (type === 'notify') {
+      ;[523, 659, 784].forEach((freq, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain()
+        o.type = 'sine'; o.connect(g); g.connect(ctx.destination)
+        o.frequency.value = freq
+        const t = ctx.currentTime + i * 0.1
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.28, t + 0.04)
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.22)
+        o.start(t); o.stop(t + 0.23)
+      })
+    } else if (type === 'rare') {
+      ;[392, 523, 659, 784, 1047].forEach((freq, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain()
+        o.type = 'triangle'; o.connect(g); g.connect(ctx.destination)
+        o.frequency.value = freq
+        const t = ctx.currentTime + i * 0.08
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.2, t + 0.03)
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.18)
+        o.start(t); o.stop(t + 0.19)
+      })
+    } else if (type === 'click') {
+      const o = ctx.createOscillator(), g = ctx.createGain()
+      o.frequency.value = 380; o.connect(g); g.connect(ctx.destination)
+      g.gain.setValueAtTime(0.12, ctx.currentTime)
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06)
+      o.start(); o.stop(ctx.currentTime + 0.07)
+    }
+  } catch(e) {}
+}
+
+/* ── 関係性システム ── */
+const firstSeen = (() => {
+  const k = 'loku-first-seen'
+  if (!localStorage.getItem(k)) localStorage.setItem(k, Date.now().toString())
+  return parseInt(localStorage.getItem(k))
+})()
+function getDays() { return Math.floor((Date.now() - firstSeen) / 86400000) }
+function getLevel() {
+  const d = getDays()
+  if (d >= 91) return 'bestie'
+  if (d >= 31) return 'close'
+  if (d >= 8)  return 'friend'
+  return 'new'
+}
+const LEVEL_MSGS = {
+  new:    ['よろしくね！', 'お仕事大変だと思うけど一緒に頑張ろう！', 'なんでも聞いてね！'],
+  friend: ['最近どう？うまくいってる？', 'いつも頑張ってるね！えらい！', 'お疲れ様、無理しないでね！'],
+  close:  ['毎日ありがとうね！', 'ねえねえ、今日もよろしく！', 'もうすっかり慣れたね！'],
+  bestie: ['ずっと一緒だね！', 'もうなくてはならない存在だよ！', '大好き！（お仕事の話ね）'],
+}
+
+/* ── 季節メッセージ ── */
+function getSeasonalMsgs() {
+  const m = new Date().getMonth() + 1, d = new Date().getDate()
+  if (m === 1)       return ['あけましておめでとう！🎍', '今年もよろしくね！', '初売りセールの季節だね！']
+  if (m === 2)       return ['バレンタインもうすぐだね 🍫', '寒い日が続くね、体に気をつけて！']
+  if (m === 3)       return ['もうすぐ春だね🌸', '年度末は忙しいね、頑張って！']
+  if (m === 4)       return ['桜きれいだね🌸', '新しい季節のスタートだね！']
+  if (m === 5)       return ['ゴールデンウィークはどう過ごす？', '5月病に気をつけてね！']
+  if (m === 6)       return ['梅雨だね☂️ 気分転換しよう！', 'じめじめするけど頑張ろう！']
+  if (m === 7 && d <= 7) return ['七夕もうすぐ！願い事は何？🎋', '天の川見えるといいね✨']
+  if (m === 7)       return ['夏本番！水分補給忘れずに☀️', '暑いね〜エアコンつけた？❄️']
+  if (m === 8)       return ['お盆シーズン、お休みどう？', '夏も終盤！ラストスパートだ！']
+  if (m === 9)       return ['涼しくなってきたね🍂', 'スポーツの秋！仕事も好調に！']
+  if (m === 10)      return ['ハロウィン🎃楽しんでる？', '秋の夜長、お客さんへの返信どう？']
+  if (m === 11)      return ['もう年末が見えてきたね！', 'ラストクォーター頑張ろう！']
+  if (m === 12)      return ['クリスマスもうすぐ🎄', '年末！今年もお疲れ様！', '大掃除と一緒にLINEも整理しよう']
+  return []
+}
+
+/* ── レアアニメーション ── */
+let lastRareTime = 0
+const RARE_MSGS = ['えいっ！', 'へへ、見てた？', 'たまにやりたくなるんだよね！', 'やったー！', '見て見て〜！', 'ひみつのわざ！']
+function triggerRareAnimation() {
+  if (state !== 'walking') return
+  lastRareTime = Date.now()
+  clearSchedule()
+  setStateClass('backflip')
+  crossfadeTo('poses/yay.png', 0.08)
+  playSound('rare')
+  showBubble(RARE_MSGS[Math.floor(Math.random() * RARE_MSGS.length)], 2500, null)
+  setTimeout(() => { if (state === 'backflip') startWalking() }, 1000)
+}
+
+function getIdleMsgs() {
+  return [...getTimeMsgs(), ...BASE_MSGS, ...getSeasonalMsgs(), ...LEVEL_MSGS[getLevel()], ...customMsgs]
+}
+
+function getStartupMsg() {
+  const n = mascotName
+  const h = new Date().getHours()
+  const lv = getLevel()
+  if (lv === 'bestie') {
+    if (h < 10) return `おはよう！やっと来た！今日も一緒に最高の日にしよう！✨`
+    if (h < 18) return `来てくれた！待ってたよ〜！今日もよろしく！✨`
+    return `遅かったじゃない！（冗談）夜もよろしく！🌙`
+  }
+  if (lv === 'close') {
+    if (h < 10) return `おはよう！${n}だよ、今日も一緒に頑張ろうね！🌅`
+    if (h < 18) return `来てくれた！今日もよろしく！💪`
+    return `夜もお疲れ様！一緒に頑張ろう！🌆`
+  }
+  if (h >= 5  && h < 10) return `おはよう！${n}だよ、今日も一緒に頑張ろう！ 🌅`
+  if (h >= 10 && h < 14) return `こんにちは！${n}だよ、いい感じで進んでる？ ☀️`
+  if (h >= 14 && h < 18) return `午後もよろしくね！${n}がついてるよ！ 💪`
+  if (h >= 18 && h < 22) return `お疲れ様！${n}も一緒に頑張ったね！ 🌆`
+  return `こんばんは！${n}だよ、夜も応援してるよ！ 🌙`
+}
+
+function applyMascotConfig({ hue = 0, name = 'ロク', size = 1.0 } = {}) {
+  document.documentElement.style.setProperty('--mascot-hue', hue + 'deg')
+  document.documentElement.style.setProperty('--mascot-scale', size)
+  mascotName = name || 'ロク'
+}
 
 /* ────────────────────────────────
    クロスフェード
@@ -221,7 +406,7 @@ function walkImg() {
    状態クラス切り替え
 ──────────────────────────────── */
 function setStateClass(s) {
-  lokuEl.classList.remove('state-walking','state-idle','state-working','state-excited')
+  lokuEl.classList.remove('state-walking','state-idle','state-working','state-excited','state-notifying','state-worried','state-backflip')
   lokuEl.classList.add('state-' + s)
   state = s
 }
@@ -231,11 +416,12 @@ function setStateClass(s) {
 ──────────────────────────────── */
 function clearSchedule() { clearTimeout(stateTimer) }
 
-function showBubble(text, ms = 3800) {
+function showBubble(text, ms = 3800, sound = 'pop') {
   clearTimeout(bubbleTimer)
   bubble.textContent = text
   bubble.classList.add('show')
-  bubbleTimer = setTimeout(() => bubble.classList.remove('show'), ms)
+  if (sound) playSound(sound)
+  if (ms < 99999) bubbleTimer = setTimeout(() => bubble.classList.remove('show'), ms)
 }
 
 /* 歩き開始：縮み状態からゆっくり立ち上がる */
@@ -289,8 +475,10 @@ function goIdle() {
     transitioning = false
   }, 680)
 
-  if (Math.random() < 0.65)
-    setTimeout(() => showBubble(IDLE_MSGS[Math.floor(Math.random() * IDLE_MSGS.length)]), 1000)
+  if (Math.random() < 0.75) {
+    const msgs = getIdleMsgs()
+    setTimeout(() => { if (state === 'idle') showBubble(msgs[Math.floor(Math.random() * msgs.length)]) }, 1000)
+  }
 
   stateTimer = setTimeout(() => {
     bubble.classList.remove('show')
@@ -367,6 +555,8 @@ function loop(ts) {
     window.loku.moveWindow(winX, winY)
     if (state === 'walking') applyWalkFrame(dt)
     if (!transitioning && Math.random() < 0.002) goIdle()
+    if (!transitioning && state === 'walking' && Math.random() < 0.0004 && Date.now() - lastRareTime > 300000)
+      triggerRareAnimation()
   }
 
   requestAnimationFrame(loop)
@@ -387,16 +577,14 @@ function setPinned(val) {
     shadow.style.animationName = 'none'
     wrap.style.transition      = 'transform 0.5s ease-out'
     wrap.style.transform       = ''
-    crossfadeTo('poses/front.png', 0.45)
-    lokuEl.classList.remove('state-walking','state-idle','state-working','state-excited')
+    crossfadeTo(PINNED_POSES[pinnedPoseIndex], 0.45)
+    lokuEl.classList.remove('state-walking','state-idle','state-working','state-excited','state-notifying','state-worried','state-backflip')
     state = 'pinned'
-    lokuEl.style.cursor = 'default'
-    // 影を固定サイズに
+    // 固定中もドラッグできる
     shadow.style.transition = 'width 0.5s, opacity 0.5s'
     shadow.style.width   = '82px'
     shadow.style.opacity = '0.5'
   } else {
-    lokuEl.style.cursor = 'grab'
     shadow.style.transition = ''
     startWalking()
   }
@@ -430,7 +618,8 @@ document.addEventListener('mousemove', (e) => {
 })
 
 lokuEl.addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || pinned) return
+  if (e.button !== 0) return
+  playSound('click')
   isDragging = true; dragMoved = false
   dragStartSX = e.screenX; dragStartSY = e.screenY
   dragStartWinX = winX;    dragStartWinY = winY
@@ -440,8 +629,16 @@ lokuEl.addEventListener('mousedown', (e) => {
 document.addEventListener('mouseup', (e) => {
   if (e.button !== 0 || !isDragging) return
   isDragging = false
-  if (!dragMoved) window.loku.openChat()
-  else startWalking()
+  if (!dragMoved && pinned) {
+    // 固定中クリック → ポーズ切り替え
+    pinnedPoseIndex = (pinnedPoseIndex + 1) % PINNED_POSES.length
+    crossfadeTo(PINNED_POSES[pinnedPoseIndex], 0.3)
+  } else if (!dragMoved && !pinned) {
+    window.loku.openChat()
+  } else if (dragMoved) {
+    // ドラッグした位置で止まる（固定中もそうでなくても）
+    if (!pinned) goIdle()
+  }
 })
 
 document.addEventListener('mouseleave', () => {
@@ -458,15 +655,33 @@ lokuEl.addEventListener('contextmenu', (e) => {
 window.loku.onUnread((count) => {
   badge.textContent = count > 99 ? '99+' : count
   badge.classList.toggle('visible', count > 0)
-  if (count > 0) {
+
+  if (count >= 5) {
+    // 多すぎる未読 → 心配モード
+    if (state === 'pinned') return
     clearSchedule()
-    wrap.style.animationName = 'none'
+    wrap.style.animationName   = 'none'
     shadow.style.animationName = 'none'
-    crossfadeTo(POSES.excited, 0.3)
-    setStateClass('excited')
-    speed = 140
-    showBubble('📬 未読が ' + count + ' 件！', 5000)
-    stateTimer = setTimeout(() => startWalking(), 9000)
+    crossfadeTo('poses/smile.png', 0.3)
+    setStateClass('worried')
+    playSound('notify')
+    showBubble(`😰 未読が ${count} 件も！早めに返信してね！`, 99999)
+  } else if (count > 0) {
+    // 通常の未読通知
+    if (state === 'pinned') return
+    clearSchedule()
+    wrap.style.animationName   = 'none'
+    shadow.style.animationName = 'none'
+    crossfadeTo('poses/yay.png', 0.3)
+    setStateClass('notifying')
+    playSound('notify')
+    showBubble('📬 未読が ' + count + ' 件あるよ！', 99999)
+  } else {
+    // 未読0 → 解除
+    if (state === 'notifying' || state === 'worried') {
+      bubble.classList.remove('show')
+      startWalking()
+    }
   }
 })
 
@@ -487,6 +702,29 @@ frameB.style.opacity = '0'
 showingA = true
 startWalking()
 requestAnimationFrame(loop)
+
+// カスタムメッセージを受信
+window.loku.onCustomMessages((msgs) => {
+  customMsgs = Array.isArray(msgs) ? msgs : []
+})
+
+// マスコット設定を受信（設定読み込み後に起動挨拶）
+let startupGreeted = false
+window.loku.onConfig((cfg) => {
+  applyMascotConfig(cfg)
+  if (!startupGreeted) {
+    startupGreeted = true
+    setTimeout(() => showBubble(getStartupMsg(), 5000), 600)
+  }
+})
+
+// 設定が来ない場合（未設定ユーザー）のフォールバック
+setTimeout(() => {
+  if (!startupGreeted) {
+    startupGreeted = true
+    showBubble(getStartupMsg(), 5000)
+  }
+}, 3000)
 </script>
 </body>
 </html>

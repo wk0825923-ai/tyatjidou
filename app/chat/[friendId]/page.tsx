@@ -186,9 +186,11 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false)
   const [sentNotice, setSentNotice] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
+  const activeIntervals = useRef<Set<ReturnType<typeof setInterval>>>(new Set())
 
   useEffect(() => { fetchData() }, [friendId])
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  useEffect(() => () => { activeIntervals.current.forEach(clearInterval) }, [])
 
   async function fetchData() {
     setLoading(true)
@@ -294,21 +296,17 @@ export default function ChatPage() {
     setSending(false)
   }
 
-  async function pollSendStatus(pendingSendId: string) {
+  function pollSendStatus(pendingSendId: string) {
     const start = Date.now()
     const interval = setInterval(async () => {
       const { data } = await supabase.from('pending_sends').select('status').eq('id', pendingSendId).single()
-      if (data?.status === 'sent') {
-        setSentNotice('✓ LINEに送信しました')
-        clearInterval(interval)
-      } else if (data?.status === 'failed') {
-        setSentNotice('✗ 送信失敗。ローカルデーモンが起動しているか確認してください')
-        clearInterval(interval)
-      } else if (Date.now() - start > 120000) {
-        setSentNotice('送信待ち中（デーモン未起動の可能性があります）')
-        clearInterval(interval)
-      }
+      const done = data?.status === 'sent' || data?.status === 'failed' || Date.now() - start > 120000
+      if (data?.status === 'sent') setSentNotice('✓ LINEに送信しました')
+      else if (data?.status === 'failed') setSentNotice('✗ 送信失敗。ローカルデーモンが起動しているか確認してください')
+      else if (Date.now() - start > 120000) setSentNotice('送信待ち中（デーモン未起動の可能性があります）')
+      if (done) { clearInterval(interval); activeIntervals.current.delete(interval) }
     }, 2000)
+    activeIntervals.current.add(interval)
   }
 
   function formatTime(dateStr: string) {
@@ -332,7 +330,7 @@ export default function ChatPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F3F5F8]">
+      <div className="lg:ml-56 min-h-screen flex items-center justify-center bg-[#F3F5F8]">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-[#06C755] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-sm text-[#9CA0B0]">読み込み中...</p>
@@ -342,9 +340,9 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F3F5F8] flex flex-col w-full">
+    <div className="lg:ml-56 flex-1 bg-[#F3F5F8] flex flex-col min-h-screen">
       {/* ヘッダー */}
-      <div className="bg-white sticky top-0 z-10 shadow-[0_1px_4px_rgba(13,20,33,0.06)]">
+      <div className="bg-white sticky top-14 lg:top-0 z-10 shadow-[0_1px_4px_rgba(13,20,33,0.06)]">
         <div className="px-4 py-3 flex items-center gap-3 border-b border-[#E5E9F0]">
           <Link href="/"
             className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#F3F5F8] text-[#5C6480] hover:bg-[#E5E9F0] transition-colors">

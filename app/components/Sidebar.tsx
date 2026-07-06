@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   Mail, BarChart2, MessageSquare,
-  CalendarCheck, Radio, AlertTriangle, FileText, Settings,
+  CalendarCheck, Radio, AlertTriangle, FileText, Settings, Store,
 } from 'lucide-react'
 
 const G = '#06C755'
@@ -21,6 +21,10 @@ const NAV_AI = [
   { href: '/broadcast', label: 'AIパーソナル配信', Icon: Radio },
   { href: '/churn', label: 'チャーン検知', Icon: AlertTriangle },
   { href: '/report', label: '週次レポート', Icon: FileText },
+]
+
+const NAV_MARKET = [
+  { href: '/market', label: 'のれん分けマーケット', Icon: Store },
 ]
 
 function NavItem({ href, label, Icon }: { href: string; label: string; Icon: React.ElementType }) {
@@ -65,6 +69,9 @@ export function Sidebar() {
 
         <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mt-4 mb-2">AI機能</p>
         {NAV_AI.map(n => <NavItem key={n.href} {...n} />)}
+
+        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mt-4 mb-2">マーケット</p>
+        {NAV_MARKET.map(n => <NavItem key={n.href} {...n} />)}
       </nav>
 
       {/* フッター */}
@@ -81,14 +88,13 @@ export function Sidebar() {
 }
 
 function MascotButton() {
-  const [isElectron, setIsElectron] = React.useState(false)
-  React.useEffect(() => {
-    setIsElectron(!!(window as any).electronBridge)
-  }, [])
-  if (!isElectron) return null
   return (
     <button
-      onClick={() => (window as any).electronBridge.toggleMascot()}
+      onClick={() => {
+        const bridge = (window as any).electronBridge
+        if (bridge) bridge.toggleMascot()
+        else (window as any).__mascotToggle?.()
+      }}
       className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[12px] font-medium text-muted-foreground hover:bg-background hover:text-foreground transition-all border border-border"
     >
       <span className="text-base leading-none">🤖</span>
