@@ -8,13 +8,33 @@ const SUPABASE_URL = process.env.SUPABASE_URL || 'https://jfalipljqvuzigmxzeoy.s
 // フォールバック用 anon キー（公開キー）。RLSが user_id=auth.uid() のため、
 // anon 単独ではキュー系テーブルを 1 行も読めず処理できない（＝縮退運転）。
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpmYWxpcGxqcXZ1emlnbXh6ZW95Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI4MDc2ODcsImV4cCI6MjA5ODM4MzY4N30.Wqw8W3LBJetv0edidP8QJNuuQh0-sRjPgB9kXKmcvjA'
-// バックグラウンドワーカーは全テナントのキューを処理するため RLS をバイパスする service_role が必須。
-// 値は env で注入（start-daemon.ps1 が .env.local から読み込む）。未設定なら anon に縮退。
-const SUPABASE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim() || SUPABASE_ANON_KEY
-const USING_SERVICE_ROLE = SUPABASE_KEY !== SUPABASE_ANON_KEY
+// 認証の優先順位（すべて env 注入。start-daemon.ps1 が .env.local から読み込む）:
+//  1) service_role キー … 全テナントを RLS バイパスで処理（将来のサーバー化向け）
+//  2) ユーザーのメール/パスワード … 自分のテナントとしてログインし RLS を正当に通過
+//     （デスクトップ常駐は単一ユーザーなので、これで十分かつ service_role より安全）
+//  3) どちらも無ければ anon … RLS で全ブロックされ縮退運転
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
+const LOKU_USER_EMAIL = (process.env.LOKU_USER_EMAIL || '').trim()
+const LOKU_USER_PASSWORD = (process.env.LOKU_USER_PASSWORD || '').trim()
 const CLAUDE_PS1 = 'C:\\Users\\Daiya\\AppData\\Roaming\\npm\\claude.ps1'
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY, {
+  auth: { autoRefreshToken: true, persistSession: false },
+})
+let authMode = SUPABASE_SERVICE_ROLE_KEY ? 'service_role' : 'anon'
+
+// service_role が無ければユーザーログインしてセッションを張る（RLS を自テナントで通過）
+async function initAuth() {
+  if (SUPABASE_SERVICE_ROLE_KEY) return
+  if (LOKU_USER_EMAIL && LOKU_USER_PASSWORD) {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: LOKU_USER_EMAIL,
+      password: LOKU_USER_PASSWORD,
+    })
+    authMode = error ? 'anon(ログイン失敗)' : 'user'
+    if (error) log(`⚠️ ユーザーログイン失敗: ${error.message}`)
+  }
+}
 const processing = new Set()
 
 function log(msg) {
@@ -228,12 +248,15 @@ async function processPending() {
 
 async function main() {
   log('Lokuデーモン起動 (送信 + AI返信案 + パーソナル配信)')
-  if (USING_SERVICE_ROLE) {
-    log('認証: service_role キー使用（RLSバイパス・正常）')
+  await initAuth()
+  if (authMode === 'service_role') {
+    log('認証: service_role（全テナント・RLSバイパス・正常）')
+  } else if (authMode === 'user') {
+    log(`認証: ユーザーログイン（${LOKU_USER_EMAIL} / 自テナントを処理・正常）`)
   } else {
-    log('⚠️ 警告: service_role キー未設定のため anon キーで縮退運転中。')
-    log('⚠️ RLS により全テナントのキューが読めず、送信/AI/配信/インサイトは処理されません。')
-    log('⚠️ 対処: .env.local に SUPABASE_SERVICE_ROLE_KEY=... を追記して再起動してください。')
+    log('⚠️ 警告: 認証情報が無いため anon で縮退運転中。')
+    log('⚠️ RLS によりキューが読めず、送信/AI/配信/インサイトは処理されません。')
+    log('⚠️ 対処: .env.local に LOKU_USER_EMAIL / LOKU_USER_PASSWORD を追記して再起動してください。')
   }
 
   await processPending()

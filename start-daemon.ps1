@@ -14,16 +14,18 @@ Write-Host ""
 $envFile = Join-Path $scriptDir ".env.local"
 if (Test-Path $envFile) {
   foreach ($line in Get-Content $envFile) {
-    if ($line -match '^\s*(SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL)\s*=\s*(.*)$') {
+    if ($line -match '^\s*(SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|LOKU_USER_EMAIL|LOKU_USER_PASSWORD)\s*=\s*(.*)$') {
       $name  = $matches[1]
       $value = $matches[2].Trim().Trim('"')
       [Environment]::SetEnvironmentVariable($name, $value, "Process")
     }
   }
 }
-if ([string]::IsNullOrEmpty($env:SUPABASE_SERVICE_ROLE_KEY)) {
-  Write-Host "⚠️ SUPABASE_SERVICE_ROLE_KEY が未設定です。anon で縮退運転になります。" -ForegroundColor Red
-  Write-Host "   .env.local に SUPABASE_SERVICE_ROLE_KEY=... を追記してください。" -ForegroundColor Red
+if ([string]::IsNullOrEmpty($env:SUPABASE_SERVICE_ROLE_KEY) -and
+    ([string]::IsNullOrEmpty($env:LOKU_USER_EMAIL) -or [string]::IsNullOrEmpty($env:LOKU_USER_PASSWORD))) {
+  Write-Host "⚠️ 認証情報が未設定です。anon で縮退運転になります。" -ForegroundColor Red
+  Write-Host "   .env.local に LOKU_USER_EMAIL / LOKU_USER_PASSWORD（推奨）または" -ForegroundColor Red
+  Write-Host "   SUPABASE_SERVICE_ROLE_KEY を追記してください。" -ForegroundColor Red
   Write-Host ""
 }
 
