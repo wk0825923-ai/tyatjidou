@@ -13,6 +13,12 @@ function getSupabase() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key)
 }
 
+// DB書き込みのエラーを握り潰さず可視化する（silent fail 対策）。
+// RLSで拒否された場合ここに出るので、service_role 未設定などの構造問題に即気づける。
+function chk(userId: string, label: string, res: { error: { message: string } | null }) {
+  if (res.error) console.error(`[webhook:${userId}] ${label} failed: ${res.error.message}`)
+}
+
 async function processEvent(eventType: string, payload: Record<string, unknown>, userId: string, supabase: ReturnType<typeof getSupabase>) {
   const friend = payload.friend as Record<string, unknown> | undefined
   const message = payload.message as Record<string, unknown> | undefined
@@ -20,7 +26,7 @@ async function processEvent(eventType: string, payload: Record<string, unknown>,
   switch (eventType) {
     case 'friend.followed':
       if (friend) {
-        await supabase.from('loku_friends').upsert({
+        chk(userId, 'friend.followed upsert', await supabase.from('loku_friends').upsert({
           id: friend.id as string,
           display_name: friend.display_name as string,
           picture_url: (friend.picture_url ?? null) as string | null,
@@ -30,16 +36,16 @@ async function processEvent(eventType: string, payload: Record<string, unknown>,
           last_message_preview: null,
           last_message_direction: null,
           user_id: userId,
-        }, { onConflict: 'id' })
+        }, { onConflict: 'id' }))
       }
       break
 
     case 'friend.unfollowed':
       if (friend?.id) {
-        await supabase.from('loku_friends')
+        chk(userId, 'friend.unfollowed update', await supabase.from('loku_friends')
           .update({ status: 'unfollowed' })
           .eq('id', friend.id)
-          .eq('user_id', userId)
+          .eq('user_id', userId))
       }
       break
 
@@ -50,7 +56,7 @@ async function processEvent(eventType: string, payload: Record<string, unknown>,
         const receivedAt = (payload.received_at ?? new Date().toISOString()) as string
 
         // 友だちを upsert
-        await supabase.from('loku_friends').upsert({
+        chk(userId, 'message.received friend upsert', await supabase.from('loku_friends').upsert({
           id: friendId,
           display_name: friend.display_name as string,
           picture_url: (friend.picture_url ?? null) as string | null,
@@ -60,17 +66,17 @@ async function processEvent(eventType: string, payload: Record<string, unknown>,
           last_message_preview: text.slice(0, 100),
           last_message_direction: 'inbound',
           user_id: userId,
-        }, { onConflict: 'id' })
+        }, { onConflict: 'id' }))
 
         // inbox に追加
-        await supabase.from('inbox').insert({
+        chk(userId, 'message.received inbox insert', await supabase.from('inbox').insert({
           friend_id: friendId,
           message: text,
           direction: 'inbound',
           status: 'pending',
           received_at: receivedAt,
           user_id: userId,
-        })
+        }))
       }
       break
 
@@ -79,23 +85,23 @@ async function processEvent(eventType: string, payload: Record<string, unknown>,
     case 'member.points_added':
     case 'member.visited':
       if (friend) {
-        await supabase.from('loku_friends').upsert({
+        chk(userId, 'member.* upsert', await supabase.from('loku_friends').upsert({
           id: friend.id as string,
           display_name: friend.display_name as string,
           picture_url: (friend.picture_url ?? null) as string | null,
           status: 'following',
           user_id: userId,
-        }, { onConflict: 'id' })
+        }, { onConflict: 'id' }))
       }
       break
 
     case 'payment.succeeded':
       // チャーンリスクをリセット
       if (friend?.id) {
-        await supabase.from('risk_alerts')
+        chk(userId, 'payment.succeeded risk update', await supabase.from('risk_alerts')
           .update({ status: 'resolved' })
           .eq('friend_id', friend.id as string)
-          .eq('user_id', userId)
+          .eq('user_id', userId))
       }
       break
   }
@@ -137,8 +143,14 @@ export async function POST(
 
   const eventType = (payload.type ?? payload.event ?? 'unknown') as string
 
+  // service_role 未設定だと RLS により processEvent の同期書き込みが全滅する。
+  // 起動時ではなく初回リクエスト時に一度だけ警告を出す（構造問題の早期発見）。
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn('[webhook] SUPABASE_SERVICE_ROLE_KEY 未設定: 友だち/inbox 同期は RLS で失敗します（webhook_events の生ログのみ保存）')
+  }
+
   // イベントログ保存（fetch で直接 REST API を呼ぶ）
-  const sbUrl = 'https://jfalipljqvuzigmxzeoy.supabase.co'
+  const sbUrl = stripBom(process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://jfalipljqvuzigmxzeoy.supabase.co')
   const sbKey = stripBom(
     process.env.SUPABASE_SERVICE_ROLE_KEY
       ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY

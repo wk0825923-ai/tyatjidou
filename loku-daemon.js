@@ -4,11 +4,17 @@ const { writeFileSync, unlinkSync } = require('fs')
 const { join } = require('path')
 const { tmpdir } = require('os')
 
-const SUPABASE_URL = 'https://jfalipljqvuzigmxzeoy.supabase.co'
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://jfalipljqvuzigmxzeoy.supabase.co'
+// フォールバック用 anon キー（公開キー）。RLSが user_id=auth.uid() のため、
+// anon 単独ではキュー系テーブルを 1 行も読めず処理できない（＝縮退運転）。
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpmYWxpcGxqcXZ1emlnbXh6ZW95Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI4MDc2ODcsImV4cCI6MjA5ODM4MzY4N30.Wqw8W3LBJetv0edidP8QJNuuQh0-sRjPgB9kXKmcvjA'
+// バックグラウンドワーカーは全テナントのキューを処理するため RLS をバイパスする service_role が必須。
+// 値は env で注入（start-daemon.ps1 が .env.local から読み込む）。未設定なら anon に縮退。
+const SUPABASE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim() || SUPABASE_ANON_KEY
+const USING_SERVICE_ROLE = SUPABASE_KEY !== SUPABASE_ANON_KEY
 const CLAUDE_PS1 = 'C:\\Users\\Daiya\\AppData\\Roaming\\npm\\claude.ps1'
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
 const processing = new Set()
 
 function log(msg) {
@@ -222,6 +228,13 @@ async function processPending() {
 
 async function main() {
   log('Lokuデーモン起動 (送信 + AI返信案 + パーソナル配信)')
+  if (USING_SERVICE_ROLE) {
+    log('認証: service_role キー使用（RLSバイパス・正常）')
+  } else {
+    log('⚠️ 警告: service_role キー未設定のため anon キーで縮退運転中。')
+    log('⚠️ RLS により全テナントのキューが読めず、送信/AI/配信/インサイトは処理されません。')
+    log('⚠️ 対処: .env.local に SUPABASE_SERVICE_ROLE_KEY=... を追記して再起動してください。')
+  }
 
   await processPending()
 
