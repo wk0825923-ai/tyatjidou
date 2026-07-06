@@ -27,7 +27,8 @@ export async function middleware(request: NextRequest) {
   const isPublic = pathname.startsWith('/login') ||
                    pathname.startsWith('/signup') ||
                    pathname.startsWith('/auth') ||
-                   pathname.startsWith('/api/webhooks')
+                   pathname.startsWith('/api/webhooks') ||
+                   pathname.startsWith('/market') // のれん分けマーケット: 現状モックのため公開プレビュー可（実データ連携時に再ロック）
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone()
